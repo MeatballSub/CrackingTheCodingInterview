@@ -16,8 +16,18 @@
 //     clippy clean.
 
 use std::fmt;
+use std::fmt::Display;
 
 /// A handle to one item in a `Registry`: the index it was stored at.
+/// PartialEq is required due to an assert_eq! op and '==' being attempted on Vec<ItemId>
+/// Same thing for the Debug trait
+/// Copy is required owing to .copied() operation for the creation of the unique HashSet<ItemId>
+/// Clone is required as a bound for copy
+/// Ord is necessary for a .sort() / iterator operations
+/// PartialOrd is required as a bound for Ord
+/// Eq is required by both Ord and PartialOrd as a bound
+/// Hash is required due to the creation of a HashSet
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ItemId(usize);
 
 pub struct Registry<T> {
@@ -25,6 +35,8 @@ pub struct Registry<T> {
 }
 
 /// Why `try_get` failed.
+/// PartialEq is required for ItemId
+#[derive(PartialEq, Debug)]
 pub enum RegistryError {
     /// `id` is past the end of a registry holding `len` items.
     OutOfRange { id: ItemId, len: usize },
@@ -33,49 +45,87 @@ pub enum RegistryError {
 impl<T> Registry<T> {
     #[must_use]
     pub fn new() -> Self {
-        todo!()
+        Registry {
+            items: Vec::new(),
+        }
     }
 
     /// Stores `item` and returns its id. Ids count up from 0.
     pub fn add(&mut self, item: T) -> ItemId {
-        todo!()
+        let id = self.items.len();
+        self.items.push(item);
+        ItemId(id)
     }
 
     #[must_use]
     pub fn get(&self, id: ItemId) -> Option<&T> {
-        todo!()
+        self.items.get(id.0)
     }
 
     /// Like `get`, but says why the lookup failed.
     pub fn try_get(&self, id: ItemId) -> Result<&T, RegistryError> {
-        todo!()
+        self.get(id).ok_or(RegistryError::OutOfRange { id, len: self.items.len() })
     }
 
     #[must_use]
     pub const fn len(&self) -> usize {
-        todo!()
+        self.items.len()
     }
 
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        todo!()
+        self.items.is_empty()
     }
 
     /// The largest item, or `None` if the registry is empty.
     #[must_use]
-    pub fn largest(&self) -> Option<&T> {
-        todo!()
+    pub fn largest(&self) -> Option<&T>
+    where
+        T: Ord, {
+        if self.is_empty() {
+            None
+        } else {
+            self.items.iter().max()
+        }
     }
 }
 
 // By hand: Default for Registry<T>. Registry::<T>::default() must work for
 // every T, including a T with no Default of its own.
 
+impl<T> Default for Registry<T> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 // By hand: Display for Registry<T>. Prints the items in order, comma
 // separated, inside square brackets: "[3, 1, 2]", or "[]" when empty.
 
+impl<T: fmt::Display> Display for Registry<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "[")?;
+        for (i, item) in self.items.iter().enumerate() {
+            write!(f, "{}", item)?;
+            if i < self.items.len() - 1 {
+                write!(f, ", ")?;
+            }
+        }
+        write!(f, "]")?;
+        Ok(())
+    }
+}
+
 // By hand: Display for RegistryError. Prints
 // "id 7 is out of range (the registry holds 3)".
+
+impl Display for RegistryError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RegistryError::OutOfRange { id, len } => write!(f, "id {} is out of range (the registry holds {})", id.0, len)
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests {
